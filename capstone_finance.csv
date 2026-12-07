@@ -1,1 +1,6 @@
-
+Loan ID,Application Date,Industry,Region,Loan Amount,Interest Rate,Term Months,Credit Score,Employees,Loan Status,Profit
+30001,2025-01-01,Professional Services,South Florida,"$56,500.00",6.25,24,830,31,Paid Off,"$1,624.82"
+30002,2025-01-02,Healthcare,Central Florida,"$140,000.00",8.75,60,691,11,Paid Off,"$7,583.33"
+30003,2025-01-03,Restaurants,Tampa Bay,"$85,000.00",12.50,36,585,25,Charged Off,"-$84,596.43"
+30004,2025-01-04,Construction,North Florida,"$220,000.00",7.00,48,740,40,Paid Off,"$15,400.00"
+30005,2025-01-05,Transportation,South Florida,"$45,000.00",14.00,24,610,8,Default,"-$44,100.00"
