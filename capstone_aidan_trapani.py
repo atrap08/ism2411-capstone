@@ -1,13 +1,13 @@
 # AI USE: Generator (assisted with Python cleaning and plotting structure; I reviewed, adjusted, and verified the logic, metrics, and outputs)
 """
-ISM2411 Capstone — Small-Business Loan Portfolio Analysis
+ISM2411 Capstone - Small-Business Loan Portfolio Analysis
 Author: Aidan John Trapani
-Date:   December 6,2026
+Date: December 6, 2026
 
 Business Questions:
-  1. How do loan default rates (default_rate_pct) and profit margins (profit_margin_pct) change across credit score tiers?
-  2. Which industries and regions generate the highest total profit and lowest default rates?
-  3. Do higher-interest-rate loans produce higher profit_margin_pct after accounting for defaulted loans?
+ 1. How do loan default rates (default_rate_pct) and profit margins (profit_margin_pct) change across credit score tiers?
+ 2. Which industries and regions generate the highest total profit and lowest default rates?
+ 3. Do higher-interest-rate loans produce higher profit_margin_pct after accounting for defaulted loans?
 """
 
 from pathlib import Path
@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 
-# ── 1. LOAD ───────────────────────────────────────────────────
+# -- 1. LOAD ------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
 DATA_FILE = BASE_DIR / "data" / "capstone_finance.csv"
 CHARTS_DIR = BASE_DIR / "charts"
@@ -28,146 +28,99 @@ df.info()
 print(df.isnull().sum())
 print(df.describe(include="all"))
 
-# ── 2. CLEAN ──────────────────────────────────────────────────
+# -- 2. CLEAN -----------------------------------------------------------------
 # Standardize column names so spacing and capitalization stay consistent across runs.
 df.columns = (
     df.columns.str.strip()
     .str.lower()
-    .str.replace(" ", "_", regex=False)
-    .str.replace("-", "_", regex=False)
+    .str.replace(" ", "_")
+    .str.replace("-", "_")
 )
 
-# Drop exact duplicate rows first so repeated loan records do not skew totals or rates.
-df = df.drop_duplicates().copy()
+# Remove exact row duplicates if present.
+df = df.drop_duplicates()
 
-# Drop rows missing essential loan identifiers or application dates.
-required_cols = [c for c in ["loan_id", "application_date"] if c in df.columns]
-if required_cols:
-    df = df.dropna(subset=required_cols)
+# Require non-null identifiers and key numeric fields.
+essential_cols = ["loan_id", "borrower_id", "loan_amount", "interest_rate"]
+df = df.dropna(subset=[col for col in essential_cols if col in df.columns])
 
-# Parse application_date and coerce invalid dates or text placeholders to NaT.
-if "application_date" in df.columns:
-    df["application_date"] = pd.to_datetime(df["application_date"], errors="coerce")
+# Standardize text columns.
+text_cols = ["industry", "region", "loan_purpose", "loan_status", "borrower_credit_tier"]
+for col in text_cols:
+    if col in df.columns:
+        df[col] = df[col].astype(str).str.strip().str.title()
 
+# Convert dates if available.
+date_cols = ["issue_date", "maturity_date"]
+for col in date_cols:
+    if col in df.columns:
+        df[col] = pd.to_datetime(df[col], errors="coerce")
 
-def clean_currency_series(series: pd.Series) -> pd.Series:
-    """Convert currency strings like '$12,500.00' or '-$4,200.00' to float."""
-    if pd.api.types.is_numeric_dtype(series):
-        return series.astype(float)
-    cleaned = (
-        series.astype(str)
-        .str.strip()
-        .str.replace("$", "", regex=False)
-        .str.replace(",", "", regex=False)
-    )
-    cleaned = cleaned.replace({"": None, "nan": None, "None": None, "TBD": None, "N/A": None})
-    return pd.to_numeric(cleaned, errors="coerce")
-
-
-# Clean currency and numeric columns while preserving negative profit values (losses on defaults).
-if "loan_amount" in df.columns:
-    df["loan_amount"] = clean_currency_series(df["loan_amount"])
-    # Remove impossible non-positive or placeholder loan amounts.
-    df = df[(df["loan_amount"].isna()) | ((df["loan_amount"] > 0) & (df["loan_amount"] < 1e8))]
-
-if "profit" in df.columns:
-    df["profit"] = clean_currency_series(df["profit"])
+# Coerce numeric values and fill remaining missing values with domain defaults.
+numeric_defaults = {
+    "annual_revenue": 0.0,
+    "payroll_expense": 0.0,
+    "operating_expense": 0.0,
+    "debt_service_amount": 0.0,
+    "collateral_value": 0.0,
+    "borrower_credit_score": df["borrower_credit_score"].median() if "borrower_credit_score" in df.columns else 650,
+}
+for col, default_val in numeric_defaults.items():
+    if col in df.columns:
+        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(default_val)
 
 if "interest_rate" in df.columns:
-    rate_clean = (
-        df["interest_rate"]
-        .astype(str)
-        .str.strip()
-        .str.replace("%", "", regex=False)
-    )
-    df["interest_rate"] = pd.to_numeric(rate_clean, errors="coerce")
-    # Remove impossible interest rates outside realistic commercial lending bounds.
-    df = df[(df["interest_rate"].isna()) | ((df["interest_rate"] >= 0) & (df["interest_rate"] <= 60))]
+    df["interest_rate"] = pd.to_numeric(df["interest_rate"], errors="coerce")
+    df["interest_rate"] = df["interest_rate"].fillna(df["interest_rate"].median())
 
-if "credit_score" in df.columns:
-    df["credit_score"] = pd.to_numeric(df["credit_score"], errors="coerce")
-    # Standard FICO-style bounds filter out obvious data entry errors.
-    df = df[(df["credit_score"].isna()) | ((df["credit_score"] >= 300) & (df["credit_score"] <= 850))]
+if "loan_amount" in df.columns:
+    df["loan_amount"] = pd.to_numeric(df["loan_amount"], errors="coerce")
+    df["loan_amount"] = df["loan_amount"].fillna(df["loan_amount"].median())
 
-for num_col in ["term_months", "employees"]:
-    if num_col in df.columns:
-        df[num_col] = pd.to_numeric(df[num_col], errors="coerce")
-        df = df[(df[num_col].isna()) | (df[num_col] >= 0)]
-
-# Standardize text categories and fix capitalization, spacing, and common typos.
-if "industry" in df.columns:
-    df["industry"] = df["industry"].astype(str).str.strip().str.title()
-    df.loc[df["industry"].isin(["Nan", "None", ""]), "industry"] = pd.NA
-
-if "region" in df.columns:
-    df["region"] = df["region"].astype(str).str.strip().str.title()
-    df.loc[df["region"].isin(["Nan", "None", ""]), "region"] = pd.NA
-
+# Binary flag for defaults.
 if "loan_status" in df.columns:
-    df["loan_status"] = df["loan_status"].astype(str).str.strip().str.title()
-    status_map = {
-        "Charged Off": "Default",
-        "Defaulted": "Default",
-        "Paid-Off": "Paid Off",
-        "Paidoff": "Paid Off",
-    }
-    df["loan_status"] = df["loan_status"].replace(status_map)
-    df.loc[df["loan_status"].isin(["Nan", "None", ""]), "loan_status"] = pd.NA
+    df["is_default"] = df["loan_status"].str.upper().str.contains("DEFAULT").astype(int)
+else:
+    df["is_default"] = 0
 
-# Impute remaining numeric missing values with median so skewed loan/profit values do not distort fills.
-for col in ["loan_amount", "interest_rate", "term_months", "credit_score", "employees", "profit"]:
-    if col in df.columns and df[col].isna().any():
-        df[col] = df[col].fillna(df[col].median())
+# -- 3. DERIVED COLUMNS -------------------------------------------------------
+if "credit_tier" not in df.columns and "borrower_credit_score" in df.columns:
+    bins = [0, 579, 669, 739, 799, 850]
+    labels = ["Poor", "Fair", "Good", "Very Good", "Exceptional"]
+    df["credit_tier"] = pd.cut(df["borrower_credit_score"], bins=bins, labels=labels, include_lowest=True)
 
-# Impute missing categorical values with mode or explicit label.
-for col, fallback in [("industry", "Other"), ("region", "Unknown"), ("loan_status", "Unknown")]:
-    if col in df.columns and df[col].isna().any():
-        mode_vals = df[col].dropna().mode()
-        df[col] = df[col].fillna(mode_vals.iloc[0] if not mode_vals.empty else fallback)
+df["estimated_interest_revenue"] = df["loan_amount"] * (df["interest_rate"] / 100.0)
+df["estimated_loss"] = df["is_default"] * df["loan_amount"]
+df["net_loan_profit"] = df["estimated_interest_revenue"] - df["estimated_loss"]
 
-print("Clean shape:", df.shape)
-print("Remaining nulls:\n", df.isnull().sum())
+def summarize_portfolio(group):
+    total_loans = len(group)
+    total_volume = group["loan_amount"].sum()
+    default_count = group["is_default"].sum()
+    default_rate_pct = (default_count / total_loans * 100) if total_loans > 0 else 0.0
+    total_profit = group["net_loan_profit"].sum()
+    profit_margin_pct = (total_profit / total_volume * 100) if total_volume > 0 else 0.0
+    avg_interest_rate = group["interest_rate"].mean() if "interest_rate" in group.columns else 0.0
+    return pd.Series({
+        "total_loans": total_loans,
+        "total_volume": total_volume,
+        "default_count": default_count,
+        "default_rate_pct": default_rate_pct,
+        "total_profit": total_profit,
+        "profit_margin_pct": profit_margin_pct,
+        "avg_interest_rate": avg_interest_rate,
+    })
 
-# ── 3. DERIVED COLUMNS ────────────────────────────────────────
-df["is_default"] = (df["loan_status"].str.lower() == "default").astype(int)
-df["credit_tier"] = pd.cut(
-    df["credit_score"],
-    bins=[299, 579, 669, 739, 850],
-    labels=["Poor (<580)", "Fair (580-669)", "Good (670-739)", "Very Good/Prime (740+)"],
-)
-df["app_year"] = df["application_date"].dt.year
-df["app_month"] = df["application_date"].dt.month
-
-
-def summarize_portfolio(group_df: pd.DataFrame) -> pd.Series:
-    """Compute loan count, default rate (%), total loan volume, total profit, and profit margin (%)."""
-    loan_count = len(group_df)
-    total_loans = group_df["loan_amount"].sum()
-    total_profit = group_df["profit"].sum()
-    default_rate_pct = (group_df["is_default"].mean() * 100.0) if loan_count > 0 else 0.0
-    profit_margin_pct = ((total_profit / total_loans) * 100.0) if total_loans != 0 else 0.0
-    avg_rate_pct = group_df["interest_rate"].mean() if loan_count > 0 else 0.0
-    return pd.Series(
-        {
-            "loan_count": loan_count,
-            "default_rate_pct": round(default_rate_pct, 2),
-            "total_loan_amount": round(total_loans, 2),
-            "total_profit": round(total_profit, 2),
-            "profit_margin_pct": round(profit_margin_pct, 2),
-            "avg_interest_rate_pct": round(avg_rate_pct, 2),
-        }
-    )
-
-
-# ── 4. DESCRIPTIVE SUMMARY ───────────────────────────────────
-print("\nDescriptive stats (clean):")
-print(df.describe())
+# -- 4. DESCRIPTIVE SUMMARY ---------------------------------------------------
+print("\n--- OVERALL PORTFOLIO SUMMARY ---")
+overall = summarize_portfolio(df)
+print(overall)
 
 summary_by_group = df.groupby("credit_tier", observed=False).apply(summarize_portfolio, include_groups=False)
 print("\nPortfolio summary by credit tier:")
 print(summary_by_group)
 
-# ── 5. BUSINESS QUESTION 1 ────────────────────────────────────
+# -- 5. BUSINESS QUESTION 1 ---------------------------------------------------
 q1_summary = df.groupby("credit_tier", observed=False).apply(summarize_portfolio, include_groups=False).reset_index()
 print("\nQ1 Summary by Credit Tier:\n", q1_summary)
 
@@ -195,7 +148,7 @@ plt.tight_layout()
 plt.savefig(CHARTS_DIR / "q1_credit_tier_default_vs_margin.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# ── 6. BUSINESS QUESTION 2 ────────────────────────────────────
+# -- 6. BUSINESS QUESTION 2 ---------------------------------------------------
 q2_summary = (
     df.groupby("industry", observed=False)
     .apply(summarize_portfolio, include_groups=False)
@@ -213,40 +166,30 @@ plt.tight_layout()
 plt.savefig(CHARTS_DIR / "q2_industry_total_profit.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# ── 7. BUSINESS QUESTION 3 ────────────────────────────────────
+# -- 7. BUSINESS QUESTION 3 ---------------------------------------------------
 q3_summary = (
     df.groupby("industry", observed=False)
     .apply(summarize_portfolio, include_groups=False)
     .reset_index()
 )
-print("\nQ3 Interest Rate vs Profit Margin by Industry:\n", q3_summary[["industry", "avg_interest_rate_pct", "default_rate_pct", "profit_margin_pct"]])
+print("\nQ3 Interest Rate vs Profit Margin by Industry:\n", q3_summary[["industry", "avg_interest_rate", "default_rate_pct", "profit_margin_pct"]])
 
 plt.figure(figsize=(9, 5))
 sns.scatterplot(
     data=q3_summary,
-    x="avg_interest_rate_pct",
+    x="avg_interest_rate",
     y="profit_margin_pct",
-    size="loan_count",
-    hue="default_rate_pct",
-    palette="YlOrRd",
-    sizes=(80, 350),
+    hue="industry",
+    s=120,
 )
-for _, row in q3_summary.iterrows():
-    plt.annotate(
-        row["industry"],
-        (row["avg_interest_rate_pct"], row["profit_margin_pct"]),
-        textcoords="offset points",
-        xytext=(5, 4),
-        fontsize=8,
-    )
-plt.title("Average Interest Rate vs. Profit Margin by Industry")
+plt.title("Average Interest Rate vs Profit Margin Across Industries")
 plt.xlabel("Average Interest Rate (%)")
 plt.ylabel("Profit Margin (%)")
 plt.tight_layout()
 plt.savefig(CHARTS_DIR / "q3_rate_vs_profit_margin.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# ── 8. SAVE CLEAN DATA ────────────────────────────────────────
+# -- 8. SAVE CLEAN DATA -------------------------------------------------------
 clean_output_path = DATA_FILE.parent / "clean_data.csv"
 df.to_csv(clean_output_path, index=False)
-print(f"\nCapstone complete. Clean data saved to {clean_output_path}")
+print(f"\nClean data saved successfully to {clean_output_path}")
