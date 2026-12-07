@@ -1,7 +1,6 @@
 # ism2411-capstone
 
-# AI USE: Artificial intelligence tools were utilized in accordance with the ISM2411 AI Use Policy to assist with initial code structure, documentation formatting, and README documentation generation.
-
+# AI USE: Artificial intelligence tools were utilized in accordance with the ISM2411 AI Use Policy to assist with initial code structure
 ## Project Overview
 This repository contains the ISM2411 Capstone Project codebase and documentation by Aidan Trapani.
 
