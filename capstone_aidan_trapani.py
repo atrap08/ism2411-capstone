@@ -1,4 +1,3 @@
-# AI USE: Generated starter code structure and initial comments with AI assistance per the ISM2411 AI Use Policy.
 
 """
 ISM2411 Capstone Project
