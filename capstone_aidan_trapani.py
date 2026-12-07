@@ -1,14 +1,13 @@
-
-"""ISM2411 Capstone — Small-Business Loan Portfolio Analysis
+# AI USE: Generator (assisted with Python cleaning and plotting structure; I reviewed, adjusted, and verified the logic, metrics, and outputs)
+"""
+ISM2411 Capstone — Small-Business Loan Portfolio Analysis
 Author: Aidan John Trapani
-Date:   December 6 2026
+Date:   December 6,2026
 
 Business Questions:
   1. How do loan default rates (default_rate_pct) and profit margins (profit_margin_pct) change across credit score tiers?
   2. Which industries and regions generate the highest total profit and lowest default rates?
   3. Do higher-interest-rate loans produce higher profit_margin_pct after accounting for defaulted loans?
-
-AI Disclosure: Used Gemini for Python cleaning/plotting structure and syntax formatting; analysis interpretations, PDF report, and video are my own.
 """
 
 from pathlib import Path
@@ -42,7 +41,6 @@ df.columns = (
 df = df.drop_duplicates().copy()
 
 # Drop rows missing essential loan identifiers or application dates.
-# Reason: a loan record without loan_id or application_date cannot be reliably tracked or attributed.
 required_cols = [c for c in ["loan_id", "application_date"] if c in df.columns]
 if required_cols:
     df = df.dropna(subset=required_cols)
@@ -170,7 +168,6 @@ print("\nPortfolio summary by credit tier:")
 print(summary_by_group)
 
 # ── 5. BUSINESS QUESTION 1 ────────────────────────────────────
-# Question 1: How do default_rate_pct and profit_margin_pct vary across credit score tiers?
 q1_summary = df.groupby("credit_tier", observed=False).apply(summarize_portfolio, include_groups=False).reset_index()
 print("\nQ1 Summary by Credit Tier:\n", q1_summary)
 
@@ -197,10 +194,8 @@ ax2.set_ylabel("Profit Margin (% of Loan Volume)", color="#1F618D")
 plt.tight_layout()
 plt.savefig(CHARTS_DIR / "q1_credit_tier_default_vs_margin.png", dpi=150, bbox_inches="tight")
 plt.show()
-# Finding 1 (state exact figures from q1_summary in your report/comment after running).
 
 # ── 6. BUSINESS QUESTION 2 ────────────────────────────────────
-# Question 2: Which industries generate the highest total profit and how do their default rates compare?
 q2_summary = (
     df.groupby("industry", observed=False)
     .apply(summarize_portfolio, include_groups=False)
@@ -217,10 +212,8 @@ plt.ylabel("Industry")
 plt.tight_layout()
 plt.savefig(CHARTS_DIR / "q2_industry_total_profit.png", dpi=150, bbox_inches="tight")
 plt.show()
-# Finding 2 (state exact industry dollar profit and share from q2_summary after running).
 
 # ── 7. BUSINESS QUESTION 3 ────────────────────────────────────
-# Question 3: Do higher interest rates yield higher profit_margin_pct across industries/tiers?
 q3_summary = (
     df.groupby("industry", observed=False)
     .apply(summarize_portfolio, include_groups=False)
@@ -252,7 +245,6 @@ plt.ylabel("Profit Margin (%)")
 plt.tight_layout()
 plt.savefig(CHARTS_DIR / "q3_rate_vs_profit_margin.png", dpi=150, bbox_inches="tight")
 plt.show()
-# Finding 3 (state whether higher interest rates offset defaults in your portfolio after running).
 
 # ── 8. SAVE CLEAN DATA ────────────────────────────────────────
 clean_output_path = DATA_FILE.parent / "clean_data.csv"
